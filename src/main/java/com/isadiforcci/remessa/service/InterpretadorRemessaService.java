@@ -75,23 +75,25 @@ public class InterpretadorRemessaService {
                 continue;
             }
 
-            // Procura os campos fiscais na linha atual
-            // e, quando necessário, nas próximas 3 linhas.
+            // Procura somente dentro do produto atual, mesmo quando o PDFBox
+            // fragmenta a descrição em várias linhas.
             Matcher camposMatcher = null;
 
-            for (int deslocamento = 0; deslocamento <= 3; deslocamento++) {
-
-                int indice = i + deslocamento;
-
-                if (indice >= linhas.length) {
-                    break;
-                }
+            for (int indice = i; indice < linhas.length; indice++) {
 
                 String linhaBusca = linhas[indice].trim();
 
                 if (linhaBusca.contains("CÁLCULO DO ISSQN")
                         || linhaBusca.contains("DADOS ADICIONAIS")
                         || linhaBusca.contains("DADOS DO PRODUTO, SERVIÇOS")) {
+                    break;
+                }
+
+                // Usa os mesmos critérios do início de item. Fragmentos apenas
+                // numéricos, como "2 79", não encerram a busca.
+                if (indice > i
+                        && CODIGO_INICIO.matcher(linhaBusca).find()
+                        && linhaBusca.matches("^\\d{1,6}\\s+.*[A-Za-z].*")) {
                     break;
                 }
 
