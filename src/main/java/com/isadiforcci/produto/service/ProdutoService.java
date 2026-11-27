@@ -12,9 +12,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class ProdutoService {
+
+    private static final int TAMANHO_MAX_NOME = 150;
+    private static final int TAMANHO_MAX_CODIGO_FABRICA = 30;
+    private static final int TAMANHO_MAX_UNIDADE = 20;
+    private static final int TAMANHO_MAX_NCM = 20;
 
     private final ProdutoRepository repository;
     private final JdbcTemplate jdbcTemplate;
@@ -34,8 +40,103 @@ public class ProdutoService {
         return repository.findById(id).orElse(null);
     }
 
+    @Transactional
     public Produto salvar(Produto produto) {
+        validarENormalizarProduto(produto);
+        verificarDuplicidadeCodigoFabrica(produto);
         return repository.save(produto);
+    }
+
+    private void validarENormalizarProduto(Produto produto) {
+        if (produto == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Os dados do produto são obrigatórios."
+            );
+        }
+
+        String nome = produto.getNome() != null ? produto.getNome().trim() : "";
+        if (nome.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "O nome do produto é obrigatório."
+            );
+        }
+        if (nome.length() > TAMANHO_MAX_NOME) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "O nome do produto deve ter no máximo " + TAMANHO_MAX_NOME + " caracteres."
+            );
+        }
+        produto.setNome(nome);
+
+        String unidade = produto.getUnidade() != null ? produto.getUnidade().trim().toUpperCase() : "";
+        if (unidade.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A unidade de medida é obrigatória."
+            );
+        }
+        if (unidade.length() > TAMANHO_MAX_UNIDADE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A unidade deve ter no máximo " + TAMANHO_MAX_UNIDADE + " caracteres."
+            );
+        }
+        produto.setUnidade(unidade);
+
+        String ncm = produto.getNcm() != null ? produto.getNcm().trim() : "";
+        if (ncm.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "O NCM do produto é obrigatório."
+            );
+        }
+        if (ncm.length() > TAMANHO_MAX_NCM || !ncm.matches("\\d{8}")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "O NCM deve conter exatamente 8 dígitos numéricos."
+            );
+        }
+        produto.setNcm(ncm);
+
+        if (produto.getCodigoFabrica() != null) {
+            String codigo = produto.getCodigoFabrica().trim();
+            if (codigo.isEmpty()) {
+                produto.setCodigoFabrica(null);
+            } else {
+                if (codigo.length() > TAMANHO_MAX_CODIGO_FABRICA) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "O código de fábrica deve ter no máximo " + TAMANHO_MAX_CODIGO_FABRICA + " caracteres."
+                    );
+                }
+                produto.setCodigoFabrica(codigo);
+            }
+        }
+    }
+
+    private void verificarDuplicidadeCodigoFabrica(Produto produto) {
+        String codigo = produto.getCodigoFabrica();
+        if (codigo == null || codigo.isBlank()) {
+            return;
+        }
+
+        Optional<Produto> existenteOpt = repository.findByCodigoFabrica(codigo);
+        if (existenteOpt.isPresent()) {
+            Produto existente = existenteOpt.get();
+            boolean mesmoRegistro = produto.getId() != null
+                    && existente.getId() != null
+                    && produto.getId().equals(existente.getId());
+
+            if (!mesmoRegistro) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Já existe um produto cadastrado com o código de fábrica \""
+                                + codigo + "\" (" + existente.getNome() + ")."
+                );
+            }
+        }
     }
 
     @Transactional

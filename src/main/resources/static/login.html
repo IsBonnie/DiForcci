@@ -73,7 +73,13 @@
     <script>
         const parametros = new URLSearchParams(window.location.search);
 
-        if (parametros.has("error")) {
+        if (parametros.has("expirada") || parametros.has("sessionExpired")) {
+            const msgErro = document.getElementById("mensagem-erro");
+            if (msgErro) {
+                msgErro.textContent = "Sua sessão expirou. Entre novamente para continuar.";
+                msgErro.hidden = false;
+            }
+        } else if (parametros.has("error")) {
             document.getElementById("mensagem-erro").hidden = false;
         }
 

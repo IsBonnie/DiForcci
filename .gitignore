@@ -1,4 +1,3 @@
-@'
 # Maven
 target/
 *.class
@@ -10,6 +9,9 @@ target/
 application-local.properties
 application-local.yml
 application-local.yaml
+application-test-local.properties
+*.secret
+*.secrets
 *.keystore
 *.jks
 *.p12
@@ -25,5 +27,4 @@ Thumbs.db
 
 # Logs
 *.log
-'@ | Set-Content -Encoding UTF8 .gitignore
 src/main/resources/application.properties

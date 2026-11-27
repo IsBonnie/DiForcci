@@ -25,6 +25,18 @@ public class InterpretadorRemessaService {
         "^\\s*(\\d{1,6})\\s+\\S+"
     );
 
+    // Formato observado na NF 0058334: NCM, quantidade e preço unitário
+    // na linha inicial; CST, CFOP e unidade na continuação da descrição.
+    // Exige o preço com seis casas para não escolher um número solto de lote.
+    private static final Pattern NCM_QUANTIDADE_REORDENADOS = Pattern.compile(
+        "\\b\\d{8}\\s+(\\d[\\d.]*,\\d{3})\\s+\\d[\\d.]*,\\d{6}(?![\\d.,])"
+    );
+    private static final Pattern TRIBUTACAO_UNIDADE = Pattern.compile(
+        "\\b\\d{3}\\s+\\d{4}\\s+(KG|UN)\\b"
+    );
+    private static final Pattern CODIGO_PREFIXO = Pattern.compile("^\\s*\\d{1,6}\\s+");
+    private static final Pattern LOTE_TRECHO = Pattern.compile("(?i)\\bLOTE\\s*:.*");
+
     public List<String> extrairCodigos(String texto) {
 
         List<String> codigos = new ArrayList<>();
@@ -78,6 +90,7 @@ public class InterpretadorRemessaService {
             // Procura somente dentro do produto atual, mesmo quando o PDFBox
             // fragmenta a descrição em várias linhas.
             Matcher camposMatcher = null;
+            int fimProduto = i;
 
             for (int indice = i; indice < linhas.length; indice++) {
 
@@ -97,6 +110,7 @@ public class InterpretadorRemessaService {
                     break;
                 }
 
+                fimProduto = indice + 1;
                 Matcher candidato = CAMPOS_FISCAIS.matcher(linhaBusca);
 
                 if (candidato.find()) {
@@ -105,25 +119,108 @@ public class InterpretadorRemessaService {
                 }
             }
 
-            if (camposMatcher == null) {
-                continue;
+            String unidade;
+            String quantidadeOriginal;
+            if (camposMatcher != null) {
+                unidade = camposMatcher.group(1);
+                quantidadeOriginal = camposMatcher.group(2);
+            } else {
+                String[] campos = extrairCamposReordenados(linhas, i, fimProduto);
+                if (campos == null) {
+                    continue;
+                }
+                unidade = campos[0];
+                quantidadeOriginal = campos[1];
             }
 
-            String unidade = camposMatcher.group(1);
-
-            String quantidadeTexto = camposMatcher.group(2)
+            String quantidadeTexto = quantidadeOriginal
                 .replace(".", "")
                 .replace(",", ".");
 
             BigDecimal quantidade = new BigDecimal(quantidadeTexto);
+            String descricao = extrairDescricao(linhas, i, fimProduto);
 
             itens.add(Map.of(
                 "codigo", codigo,
+                "descricao", descricao,
                 "unidade", unidade,
                 "quantidade", quantidade
             ));
         }
 
         return itens;
+    }
+
+    private String extrairDescricao(String[] linhas, int inicio, int fim) {
+        List<String> partes = new ArrayList<>();
+
+        for (int indice = inicio; indice < fim; indice++) {
+            String trecho = linhas[indice].trim();
+            if (indice == inicio) {
+                trecho = CODIGO_PREFIXO.matcher(trecho).replaceFirst("").trim();
+            }
+
+            boolean encerrouCamposFiscais = false;
+
+            Matcher camposMatcher = CAMPOS_FISCAIS.matcher(trecho);
+            if (camposMatcher.find()) {
+                trecho = trecho.substring(0, camposMatcher.start()).trim();
+                encerrouCamposFiscais = true;
+            } else {
+                Matcher reordenadoMatcher = NCM_QUANTIDADE_REORDENADOS.matcher(trecho);
+                if (reordenadoMatcher.find()) {
+                    trecho = trecho.substring(0, reordenadoMatcher.start()).trim();
+                }
+
+                if (indice > inicio) {
+                    Matcher tributacaoMatcher = TRIBUTACAO_UNIDADE.matcher(trecho);
+                    if (tributacaoMatcher.find()) {
+                        trecho = trecho.substring(0, tributacaoMatcher.start()).trim();
+                        encerrouCamposFiscais = true;
+                    }
+                }
+            }
+
+            trecho = LOTE_TRECHO.matcher(trecho).replaceFirst("").trim();
+
+            if (!trecho.isEmpty() && trecho.matches(".*[A-Za-zÀ-ÿ].*")) {
+                partes.add(trecho);
+            }
+
+            if (encerrouCamposFiscais) {
+                break;
+            }
+        }
+
+        return String.join(" ", partes).replaceAll("\\s+", " ").trim();
+    }
+
+    private String[] extrairCamposReordenados(String[] linhas, int inicio, int fim) {
+        // A quantidade precisa estar ligada ao NCM na própria linha do código.
+        Matcher quantidade = NCM_QUANTIDADE_REORDENADOS.matcher(linhas[inicio]);
+        if (!quantidade.find()) {
+            return null;
+        }
+        String valor = quantidade.group(1);
+        if (quantidade.find()) {
+            return null;
+        }
+
+        // Mais de uma sequência fiscal é ambígua, mesmo com unidades iguais.
+        String unidade = null;
+        for (int indice = inicio; indice < fim; indice++) {
+            if (indice > inicio
+                    && NCM_QUANTIDADE_REORDENADOS.matcher(linhas[indice]).find()) {
+                return null;
+            }
+            Matcher fiscal = TRIBUTACAO_UNIDADE.matcher(linhas[indice]);
+            while (fiscal.find()) {
+                if (indice == inicio || unidade != null) {
+                    return null;
+                }
+                unidade = fiscal.group(1);
+            }
+        }
+        return unidade == null ? null : new String[] {unidade, valor};
     }
 }

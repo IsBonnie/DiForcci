@@ -126,7 +126,10 @@
 
         <form id="form-produto">
             <label for="produto-nome">Nome</label>
-            <input id="produto-nome" name="nome" required maxlength="255">
+            <input id="produto-nome" name="nome" required maxlength="150">
+
+            <label for="produto-codigo-fabrica">Código de Fábrica (opcional)</label>
+            <input id="produto-codigo-fabrica" name="codigoFabrica" maxlength="30" placeholder="Ex: 24">
 
             <label for="produto-unidade">Unidade</label>
             <select id="produto-unidade" name="unidade" required>
@@ -210,6 +213,438 @@
 
 </section>
 <!-- FIM DO MÓDULO ESTOQUE -->
+
+<!-- MÓDULO REMESSAS -->
+<section id="secao-remessas" class="painel" hidden>
+
+    <div class="produtos-cabecalho">
+        <div>
+            <h2>Gestão de Remessas</h2>
+            <p>Conferência de novas notas fiscais e consulta do histórico de remessas registradas.</p>
+        </div>
+    </div>
+
+    <!-- Navegação de abas internas do módulo Remessas -->
+    <div class="remessa-abas">
+        <button type="button" class="btn-aba-remessa ativo" data-aba-remessa="nova-remessa">
+            + Nova remessa (PDF)
+        </button>
+        <button type="button" class="btn-aba-remessa" data-aba-remessa="historico-remessas">
+            Histórico de remessas
+        </button>
+    </div>
+
+    <!-- Aba 1: Nova Remessa / Prévia de PDF -->
+    <div id="painel-nova-remessa">
+        <div class="remessa-upload-container">
+            <form id="form-previa-remessa" class="remessa-upload-form">
+                <label for="arquivo-remessa-pdf">Selecione a nota fiscal (PDF):</label>
+                <div class="upload-linha">
+                    <input type="file" id="arquivo-remessa-pdf" name="arquivo" accept=".pdf,application/pdf" required>
+                    <button type="submit" id="btn-analisar-remessa">Analisar nota fiscal</button>
+                </div>
+                <small class="upload-dica">Formatos aceitos: PDF (máx. 10 MB)</small>
+            </form>
+        </div>
+
+        <div id="aviso-remessa" role="status" aria-live="polite"></div>
+
+        <div id="resultado-remessa-container" hidden>
+            <div class="remessa-indicadores">
+                <article class="card card-remessa-total">
+                    <span>Total de itens</span>
+                    <strong id="remessa-total-itens">0</strong>
+                    <small>Itens identificados na nota</small>
+                </article>
+
+                <article class="card card-remessa-correspondente">
+                    <span>Correspondentes</span>
+                    <strong id="remessa-total-correspondentes">0</strong>
+                    <small>Cadastrados e compatíveis</small>
+                </article>
+
+                <article class="card card-remessa-divergencia">
+                    <span>Divergência pendente</span>
+                    <strong id="remessa-total-divergencias">0</strong>
+                    <small>Unidade difere do catálogo</small>
+                </article>
+
+                <article class="card card-remessa-resolvida">
+                    <span>Divergências resolvidas</span>
+                    <strong id="remessa-total-resolvidas">0</strong>
+                    <small>Unidade ajustada manualmente</small>
+                </article>
+
+                <article class="card card-remessa-nao-cadastrado">
+                    <span>Não cadastrados</span>
+                    <strong id="remessa-total-nao-cadastrados">0</strong>
+                    <small>Código não localizado</small>
+                </article>
+            </div>
+
+            <!-- Identificação da Remessa / Metadados de Cabeçalho -->
+            <div class="card remessa-dados-cabecalho">
+                <div class="remessa-cabecalho-titulo">
+                    <h3>Identificação da Remessa</h3>
+                    <p class="muted">Informe o número oficial da nota fiscal e confirme a data de recebimento.</p>
+                </div>
+                <div class="form-modal-linha-dupla">
+                    <div class="campo-modal-grupo">
+                        <label for="remessa-numero-nf">Número da NF / Remessa <span class="obrigatorio">*</span></label>
+                        <input type="text" id="remessa-numero-nf" maxlength="50" placeholder="Ex: 000058334" required autocomplete="off">
+                        <small class="campo-dica">Preserva zeros à esquerda e caracteres alfanuméricos</small>
+                    </div>
+                    <div class="campo-modal-grupo">
+                        <label for="remessa-data-recebimento">Data de Recebimento <span class="obrigatorio">*</span></label>
+                        <input type="date" id="remessa-data-recebimento" required>
+                        <small class="campo-dica">Data em que a carga foi recebida no armazém</small>
+                    </div>
+                </div>
+                <div class="form-modal-linha-dupla">
+                    <div class="campo-modal-grupo">
+                        <label for="remessa-origem">Origem / Fornecedor</label>
+                        <input type="text" id="remessa-origem" maxlength="150" placeholder="Ex: Alto Alegre Laticínios Ltda" autocomplete="off">
+                    </div>
+                    <div class="campo-modal-grupo">
+                        <label for="remessa-observacoes">Observações</label>
+                        <input type="text" id="remessa-observacoes" maxlength="255" placeholder="Observações adicionais (opcional)">
+                    </div>
+                </div>
+            </div>
+
+            <div class="tabela-container">
+                <table class="tabela-produtos">
+                    <thead>
+                        <tr>
+                            <th>Cód. Fábrica</th>
+                            <th>Produto</th>
+                            <th>Quantidade</th>
+                            <th>Unidade (NF)</th>
+                            <th>Unidade (Catálogo)</th>
+                            <th>Situação</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lista-previa-remessa">
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Barra de Ação de Salvamento da Remessa -->
+            <div id="remessa-barra-salvar" class="card remessa-barra-salvar">
+                <div class="remessa-salvar-info">
+                    <div id="remessa-alerta-estoque" class="remessa-alerta-estoque">
+                        <span class="remessa-alerta-icone" aria-hidden="true">ℹ</span>
+                        O salvamento registra a remessa no histórico com status <strong>PENDENTE</strong>, <strong>sem movimentar o estoque</strong>.
+                    </div>
+                    <div id="remessa-status-salvar-motivo" class="remessa-status-salvar-motivo"></div>
+                </div>
+                <div class="remessa-salvar-acoes">
+                    <button type="button" id="btn-salvar-remessa" class="btn-salvar-remessa" disabled>
+                        💾 Salvar Remessa
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aba 2: Histórico de Remessas -->
+    <div id="painel-historico-remessas" hidden>
+        <div id="aviso-historico-remessas" role="status" aria-live="polite"></div>
+
+        <div class="tabela-container">
+            <table class="tabela-produtos">
+                <thead>
+                    <tr>
+                        <th>Número</th>
+                        <th>Data de Recebimento</th>
+                        <th>Origem</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="lista-historico-remessas">
+                    <tr>
+                        <td colspan="5">Carregando histórico de remessas...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</section>
+<!-- FIM DO MÓDULO REMESSAS -->
+
+<!-- MODAL DETALHES DA REMESSA -->
+<div id="modal-detalhes-remessa" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-detalhes-titulo" hidden>
+    <div class="modal-card modal-detalhes-card">
+        <div class="modal-cabecalho">
+            <div>
+                <h2 id="modal-detalhes-titulo">Detalhes da Remessa</h2>
+                <p id="modal-detalhes-subtitulo" class="muted">—</p>
+            </div>
+            <button type="button" class="btn-fechar-modal" id="btn-fechar-detalhes" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div id="modal-detalhes-info" class="modal-detalhes-metadados"></div>
+        <div id="aviso-detalhes-remessa" role="status"></div>
+
+        <div class="tabela-container">
+            <table class="tabela-produtos">
+                <thead>
+                    <tr>
+                        <th>Cód. Fábrica</th>
+                        <th>Produto</th>
+                        <th>Quantidade</th>
+                        <th>Unidade</th>
+                        <th>Lote</th>
+                        <th>Validade</th>
+                    </tr>
+                </thead>
+                <tbody id="lista-detalhes-itens">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="modal-acoes-fim">
+            <button type="button" class="btn-fechar-secundario" id="btn-fechar-modal-rodape">Fechar</button>
+        </div>
+    </div>
+</div>
+<!-- FIM DO MODAL DETALHES DA REMESSA -->
+
+<!-- MODAL CADASTRO RÁPIDO DE PRODUTO A PARTIR DA PRÉVIA -->
+<div id="modal-cadastro-rapido-produto" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-cadastro-rapido-titulo" hidden>
+    <div class="modal-card modal-cadastro-rapido-card">
+        <div class="modal-cabecalho">
+            <div>
+                <h2 id="modal-cadastro-rapido-titulo">Cadastrar Produto da Nota Fiscal</h2>
+                <p class="muted">Revise e confirme os dados do item antes de incluí-lo no catálogo.</p>
+            </div>
+            <button type="button" class="btn-fechar-modal" id="btn-fechar-cadastro-rapido" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div class="alerta-revisao-pdf">
+            <strong>Revisão obrigatória:</strong> A descrição extraída do PDF pode vir abreviada ou fora de ordem. Confira e ajuste o nome oficial do produto antes de salvar.
+        </div>
+
+        <div class="modal-detalhes-metadados resumo-item-nf">
+            <div class="meta-item">
+                <span>Código na NF</span>
+                <strong id="rapido-ref-codigo">—</strong>
+            </div>
+            <div class="meta-item">
+                <span>Unidade na NF</span>
+                <strong id="rapido-ref-unidade">—</strong>
+            </div>
+            <div class="meta-item meta-item-largo">
+                <span>Descrição extraída do PDF</span>
+                <strong id="rapido-ref-descricao">—</strong>
+            </div>
+        </div>
+
+        <div id="aviso-cadastro-rapido" role="status" aria-live="polite"></div>
+
+        <form id="form-cadastro-rapido-produto" class="form-modal-produto">
+            <div class="campo-modal-grupo">
+                <label for="rapido-produto-codigo">Código de Fábrica *</label>
+                <input id="rapido-produto-codigo" name="codigoFabrica" required maxlength="30" placeholder="Ex: 5">
+                <small class="dica-campo">Máximo de 30 caracteres. Deve corresponder ao código da nota para vincular o item.</small>
+            </div>
+
+            <div class="campo-modal-grupo">
+                <label for="rapido-produto-nome">Nome oficial do produto *</label>
+                <input id="rapido-produto-nome" name="nome" required maxlength="150" placeholder="Digite o nome oficial revisado do produto">
+                <small class="dica-campo">Máximo de 150 caracteres. Edite caso a descrição do PDF esteja incompleta ou embaralhada.</small>
+            </div>
+
+            <div class="form-modal-linha-dupla">
+                <div class="campo-modal-grupo">
+                    <label for="rapido-produto-unidade">Unidade *</label>
+                    <select id="rapido-produto-unidade" name="unidade" required>
+                        <option value="">Selecione</option>
+                        <option value="KG">KG</option>
+                        <option value="UN">Unidade (UN)</option>
+                        <option value="CX">Caixa (CX)</option>
+                    </select>
+                </div>
+
+                <div class="campo-modal-grupo">
+                    <label for="rapido-produto-ncm">NCM (8 dígitos) *</label>
+                    <input id="rapido-produto-ncm" name="ncm" required maxlength="8" pattern="[0-9]{8}" placeholder="Ex: 04061010">
+                </div>
+            </div>
+
+            <label class="checkbox-revisao-label" for="rapido-confirmar-revisao">
+                <input type="checkbox" id="rapido-confirmar-revisao" required>
+                <span>Confirmo que revisei o nome oficial do produto, o código de fábrica, a unidade e o NCM.</span>
+            </label>
+
+            <div class="modal-acoes-fim acoes-modal-cadastro">
+                <button type="button" class="btn-fechar-secundario" id="btn-cancelar-cadastro-rapido">Cancelar</button>
+                <button type="submit" class="btn-primario-modal" id="btn-salvar-cadastro-rapido">Confirmar e cadastrar</button>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- FIM DO MODAL CADASTRO RÁPIDO DE PRODUTO -->
+
+<!-- MODAL RESOLVER DIVERGÊNCIA DE UNIDADE (FASE 4.9C) -->
+<div id="modal-resolver-divergencia-unidade" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-resolver-divergencia-titulo" hidden>
+    <div class="modal-card modal-resolver-divergencia-card">
+        <div class="modal-cabecalho">
+            <div>
+                <h2 id="modal-resolver-divergencia-titulo">Resolver Divergência de Unidade</h2>
+                <p class="muted">Confirme a adoção da unidade do catálogo para controle interno.</p>
+            </div>
+            <button type="button" class="btn-fechar-modal" id="btn-fechar-resolver-divergencia" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div class="alerta-preservacao-quantidade">
+            <span class="alerta-icone" aria-hidden="true">ℹ</span>
+            <span>A quantidade original será preservada. Nenhuma conversão matemática será realizada.</span>
+        </div>
+
+        <div class="modal-detalhes-metadados resumo-divergencia-unidade">
+            <div class="meta-item">
+                <span>Código de fábrica</span>
+                <strong id="resolver-ref-codigo">—</strong>
+            </div>
+            <div class="meta-item meta-item-largo">
+                <span>Nome do produto</span>
+                <strong id="resolver-ref-nome">—</strong>
+            </div>
+            <div class="meta-item">
+                <span>Quantidade NF</span>
+                <strong id="resolver-ref-quantidade-nf">—</strong>
+            </div>
+            <div class="meta-item">
+                <span>Unidade original (NF)</span>
+                <strong id="resolver-ref-unidade-nf">—</strong>
+            </div>
+            <div class="meta-item">
+                <span>Unidade catálogo</span>
+                <strong id="resolver-ref-unidade-catalogo">—</strong>
+            </div>
+            <div class="meta-item meta-item-destaque">
+                <span>Controle interno resultante</span>
+                <strong id="resolver-ref-resultado-interno">—</strong>
+            </div>
+        </div>
+
+        <div id="aviso-resolver-divergencia" role="status" aria-live="polite"></div>
+
+        <form id="form-resolver-divergencia" class="form-modal-resolucao">
+            <div class="campo-modal-grupo">
+                <div class="label-com-contador">
+                    <label for="resolver-justificativa">Justificativa da resolução <span class="obrigatorio">*</span></label>
+                    <span id="contador-caracteres-justificativa" class="contador-caracteres">0 / 500</span>
+                </div>
+                <textarea id="resolver-justificativa" name="justificativa" rows="3" minlength="10" maxlength="500" required placeholder="Explique o motivo da divergência e confirme a unidade adotada (mínimo 10 caracteres)..."></textarea>
+                <small class="campo-dica">Mínimo de 10 e máximo de 500 caracteres úteis.</small>
+            </div>
+
+            <div class="campo-modal-grupo campo-checkbox-declaracao">
+                <label class="rotulo-checkbox" for="resolver-confirmacao-checkbox">
+                    <input type="checkbox" id="resolver-confirmacao-checkbox" required>
+                    <span>Confirmo que a quantidade está correta e que somente a unidade precisa ser corrigida.</span>
+                </label>
+            </div>
+
+            <div class="modal-acoes-fim acoes-modal-cadastro">
+                <button type="button" class="btn-fechar-secundario" id="btn-cancelar-resolver-divergencia">Cancelar</button>
+                <button type="submit" class="btn-primario-modal btn-confirmar-resolucao" id="btn-confirmar-resolucao" disabled>Confirmar resolução</button>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- FIM DO MODAL RESOLVER DIVERGÊNCIA DE UNIDADE -->
+
+<!-- MODAL DE CONFIRMAÇÃO DE SALVAMENTO DE REMESSA -->
+<div id="modal-confirmar-salvar-remessa" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-confirmar-salvar-titulo" hidden>
+    <div class="modal-card modal-confirmar-salvar-card">
+        <div class="modal-cabecalho">
+            <div>
+                <h2 id="modal-confirmar-salvar-titulo">Confirmar Registro da Remessa</h2>
+                <p class="muted">Confira os dados da nota fiscal antes de salvar.</p>
+            </div>
+            <button type="button" class="btn-fechar-modal" id="btn-fechar-confirmar-salvar" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div class="modal-confirmar-conteudo">
+            <div class="resumo-remessa-grid">
+                <div class="resumo-item">
+                    <span class="muted">Número da NF/Remessa:</span>
+                    <strong id="confirmar-remessa-numero">—</strong>
+                </div>
+                <div class="resumo-item">
+                    <span class="muted">Data de Recebimento:</span>
+                    <strong id="confirmar-remessa-data">—</strong>
+                </div>
+                <div class="resumo-item">
+                    <span class="muted">Origem / Fornecedor:</span>
+                    <strong id="confirmar-remessa-origem">—</strong>
+                </div>
+                <div class="resumo-item">
+                    <span class="muted">Total de Itens:</span>
+                    <strong id="confirmar-remessa-total-itens">—</strong>
+                </div>
+            </div>
+
+            <div class="alerta-destaque-estoque">
+                <strong>Atenção:</strong> Esta remessa será registrada com status <strong>PENDENTE</strong> no histórico.
+                Nenhum produto ou lote será creditado ou movimentado no estoque nesta operação.
+            </div>
+
+            <div id="aviso-confirmar-salvar" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="modal-acoes-fim acoes-modal-cadastro">
+            <button type="button" class="btn-fechar-secundario" id="btn-cancelar-confirmar-salvar">Cancelar</button>
+            <button type="button" class="btn-primario-modal btn-confirmar-acao-salvar" id="btn-confirmar-salvar-definitivo">Sim, Salvar Remessa</button>
+        </div>
+    </div>
+</div>
+<!-- FIM DO MODAL DE CONFIRMAÇÃO DE SALVAMENTO -->
+
+<!-- MODAL DE CONFERÊNCIA FÍSICA E ENTRADA NO ESTOQUE (FASE 5) -->
+<div id="modal-conferir-entrada-remessa" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-conferir-entrada-titulo" hidden>
+    <div class="modal-card modal-conferir-entrada-card">
+        <div class="modal-cabecalho">
+            <div>
+                <h2 id="modal-conferir-entrada-titulo">Conferir Entrada Física no Estoque</h2>
+                <p id="modal-conferir-entrada-subtitulo" class="muted">Informe os lotes, validades e quantidades recebidas para cada item da remessa.</p>
+            </div>
+            <button type="button" class="btn-fechar-modal" id="btn-fechar-conferir-entrada" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div id="modal-conferir-entrada-resumo" class="modal-detalhes-metadados"></div>
+
+        <div class="alerta-preservacao-quantidade">
+            <span class="alerta-icone" aria-hidden="true">ℹ</span>
+            <span>Informe um ou múltiplos lotes por item. A soma das quantidades dos lotes de cada produto deve corresponder exatamente à quantidade conciliada da remessa.</span>
+        </div>
+
+        <div id="aviso-conferir-entrada" role="status" aria-live="polite"></div>
+
+        <form id="form-conferir-entrada-remessa" class="form-conferir-entrada">
+            <div id="lista-itens-conferir-entrada" class="lista-itens-conferencia"></div>
+
+            <div class="barra-resumo-conferencia">
+                <div id="status-validacao-conferencia" class="status-validacao-conferencia">
+                    Preencha o número do lote e a data de validade de todos os itens para habilitar a confirmação.
+                </div>
+                <div class="modal-acoes-fim acoes-modal-conferencia">
+                    <button type="button" class="btn-fechar-secundario" id="btn-cancelar-conferir-entrada">Cancelar</button>
+                    <button type="submit" class="btn-primario-modal btn-confirmar-entrada-estoque" id="btn-confirmar-entrada-estoque" disabled>
+                        Confirmar Entrada no Estoque
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- FIM DO MODAL DE CONFERÊNCIA FÍSICA E ENTRADA NO ESTOQUE -->
 
     </main>
 </div>

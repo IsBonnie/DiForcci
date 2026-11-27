@@ -3,8 +3,10 @@ package com.isadiforcci.produto.controller;
 import com.isadiforcci.produto.model.Produto;
 import com.isadiforcci.produto.service.ProdutoService;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.ResponseEntity;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/produtos")
@@ -49,6 +51,9 @@ public class ProdutoController {
         existente.setNome(dados.getNome());
         existente.setUnidade(dados.getUnidade());
         existente.setNcm(dados.getNcm());
+        if (dados.getCodigoFabrica() != null) {
+            existente.setCodigoFabrica(dados.getCodigoFabrica());
+        }
 
         // Mantém remessa e quantidade originais.
         return ResponseEntity.ok(service.salvar(existente));
@@ -58,5 +63,14 @@ public class ProdutoController {
     public ResponseEntity<Void> excluir(@PathVariable Long id) {
         service.excluir(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> tratarErroStatus(ResponseStatusException erro) {
+        String mensagem = erro.getReason() != null
+                ? erro.getReason()
+                : "Erro ao processar a operação do produto.";
+        return ResponseEntity.status(erro.getStatusCode())
+                .body(Map.of("erro", mensagem, "message", mensagem));
     }
 }

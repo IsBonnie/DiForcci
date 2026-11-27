@@ -16,6 +16,7 @@ class NotasFiscaisReaisTest {
     // PDFs externos: não publica notas fiscais no repositório. Para executar:
     // mvn "-Dnotas.pdf.dir=C:/caminho/REMESSAS" test
     private static final Map<String, String> ESPERADOS = Map.of(
+            "0058334", "5 KG 1222.400;16 UN 96.000;7845 UN 288.000",
             "56771", "5 KG 5874.300;9 KG 42.000;12 KG 1000.000;15 UN 100.000;16 UN 120.000;"
                     + "18 KG 21.092;19 KG 10.946;35 UN 210.000;36 UN 36.000;5055 KG 10.000;"
                     + "5076 KG 50.000;5080 UN 96.000;7845 UN 156.000",
@@ -27,7 +28,7 @@ class NotasFiscaisReaisTest {
     );
 
     @ParameterizedTest(name = "NF {0}: todos os códigos, unidades e quantidades")
-    @ValueSource(strings = {"56771", "57222", "57690"})
+    @ValueSource(strings = {"0058334", "56771", "57222", "57690"})
     void validaNotaReal(String numero) throws Exception {
         String diretorio = System.getProperty("notas.pdf.dir");
         assertNotNull(diretorio, "Configure -Dnotas.pdf.dir para apontar para as notas reais.");
